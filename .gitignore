@@ -1,0 +1,6 @@
+.DS_Store
+app/config/env.php
+app/data/*.csv
+app/data/*.zip
+!app/data/.gitkeep
+app/vendor/

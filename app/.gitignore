@@ -1,0 +1,6 @@
+config/env.php
+data/*.csv
+data/*.zip
+!data/.gitkeep
+vendor/
+.DS_Store

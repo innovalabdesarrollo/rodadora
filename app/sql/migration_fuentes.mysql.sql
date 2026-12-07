@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS fuentes_datos (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  codigo VARCHAR(40) NOT NULL,
+  nombre VARCHAR(120) NOT NULL,
+  tipo VARCHAR(40) NOT NULL DEFAULT 'csv_url',
+  url TEXT NULL,
+  auth_tipo VARCHAR(40) NOT NULL DEFAULT 'none',
+  auth_usuario VARCHAR(180) NULL,
+  auth_secreto TEXT NULL,
+  auth_header_name VARCHAR(80) DEFAULT 'Authorization',
+  auth_query_param VARCHAR(80) NULL,
+  field_map JSON NOT NULL,
+  filtros_json JSON NOT NULL,
+  activa TINYINT(1) NOT NULL DEFAULT 1,
+  notas TEXT NULL,
+  ultimo_sync_at TIMESTAMP NULL,
+  ultimo_sync_ok TINYINT(1) NULL,
+  ultimo_sync_msg TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_fuentes_codigo (codigo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
