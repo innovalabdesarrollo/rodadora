@@ -53,13 +53,14 @@ function h(?string $s): string
     <form method="post" class="form-grid" style="grid-template-columns:1fr">
       <input type="hidden" name="next" value="<?= h($next) ?>">
       <label>Email
-        <input type="email" name="email" required autocomplete="username" value="<?= h((string) ($_POST['email'] ?? '')) ?>">
+        <!-- type=text: en móvil type=email bloquea dominios .local y el submit “no hace nada” -->
+        <input type="text" name="email" required autocomplete="username" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" value="<?= h((string) ($_POST['email'] ?? '')) ?>">
       </label>
       <label>Contraseña
         <input type="password" name="password" required autocomplete="current-password">
       </label>
       <div class="actions">
-        <button type="submit">Entrar</button>
+        <button type="submit" name="login" value="1">Entrar</button>
       </div>
     </form>
   </main>
