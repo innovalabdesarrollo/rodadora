@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
+use Rodadora\Auth;
 use Rodadora\EscuelaRepository;
 use Rodadora\FuenteRepository;
 use Rodadora\FuenteSync;
+
+Auth::requireAdmin();
 
 function h(?string $s): string
 {
@@ -108,19 +111,19 @@ if (is_array($ff)) {
   <link rel="stylesheet" href="assets/app.css">
 </head>
 <body>
+<?php require __DIR__ . '/_nav.php'; ?>
 <header>
   <div>
     <h1>Configuración de fuentes</h1>
     <p>URLs y credenciales para obtener escuelas (nombre, CCT, ubicación)</p>
   </div>
 </header>
-<?php require __DIR__ . '/_nav.php'; ?>
 <main>
 <?php if ($flash): ?><p class="flash"><?= h($flash) ?></p><?php endif; ?>
 <?php if ($error): ?>
   <div class="empty">
     <code><?= h($error) ?></code>
-    <p class="note">Si falta la tabla, ejecuta en Supabase: <code>sql/migration_fuentes.supabase.sql</code></p>
+    <p class="note">Si no aparecen fuentes, contacta al administrador técnico.</p>
   </div>
 <?php else: ?>
 
@@ -138,7 +141,7 @@ if (is_array($ff)) {
       </label>
       <label>Tipo
         <select name="tipo">
-          <?php foreach (['csv_url' => 'CSV por URL', 'json_api' => 'API JSON', 'archivo_local' => 'Archivo local (app/data)'] as $k => $label): ?>
+          <?php foreach (['csv_url' => 'CSV por URL', 'json_api' => 'API JSON', 'archivo_local' => 'Archivo local'] as $k => $label): ?>
             <option value="<?= $k ?>" <?= ($edit['tipo'] ?? 'csv_url') === $k ? 'selected' : '' ?>><?= $label ?></option>
           <?php endforeach; ?>
         </select>
@@ -193,7 +196,7 @@ if (is_array($ff)) {
   <section class="panel">
     <h2>Fuentes registradas</h2>
     <?php if (!$fuentes): ?>
-      <p class="note">Aún no hay fuentes. Crea una o corre la migración SQL (incluye plantilla SEP).</p>
+      <p class="note">Aún no hay fuentes configuradas.</p>
     <?php else: ?>
       <div class="table-wrap">
         <table>

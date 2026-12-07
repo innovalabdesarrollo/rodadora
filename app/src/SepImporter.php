@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace Rodadora;
 
 /**
- * Importa CSV del Catálogo de Centros de Trabajo SEP (datos.gob.mx).
- * Filtra: Chihuahua + Juárez + público + preescolar/primaria/secundaria + sin duplicar CCT.
+ * Importa CSV del Catálogo de Centros de Trabajo SEP (Chihuahua).
+ * Filtra: Juárez + público + escuela + preescolar/primaria/secundaria + CCT único.
  */
 final class SepImporter
 {
     private const NIVELES = [
-        'preescolar' => ['PREESCOLAR', 'PREESCOLAR INDÍGENA', 'PREESCOLAR COMUNITARIO', 'INICIAL'],
-        'primaria' => ['PRIMARIA', 'PRIMARIA INDÍGENA', 'PRIMARIA COMUNITARIA'],
-        'secundaria' => ['SECUNDARIA', 'SECUNDARIA TÉCNICA', 'TELESECUNDARIA', 'SECUNDARIA COMUNITARIA'],
+        'preescolar' => ['PREESCOLAR', 'INICIAL'],
+        'primaria' => ['PRIMARIA'],
+        'secundaria' => ['SECUNDARIA', 'TELESECUNDARIA'],
     ];
 
     public function __construct(private readonly EscuelaRepository $escuelas)
@@ -34,7 +34,7 @@ final class SepImporter
             throw new \RuntimeException('No se abrió el CSV');
         }
 
-        $header = fgetcsv($fh);
+        $header = fgetcsv($fh, 0, ',', '"', '\\');
         if ($header === false) {
             fclose($fh);
             throw new \RuntimeException('CSV vacío');
@@ -55,7 +55,39 @@ final class SepImporter
             ],
         ];
 
-        while (($row = fgetcsv($fh)) !== false) {
+        $batch = [];
+        $useOrm = false;
+        try {
+            Orm::pdo();
+            $useOrm = true;
+        } catch (\Throwable) {
+            $useOrm = false;
+        }
+
+        $flush = function () use (&$batch, &$stats, $useOrm): void {
+            if ($batch === []) {
+                return;
+            }
+            if ($useOrm) {
+                Orm::db()->table('escuelas')->upsert(
+                    $batch,
+                    ['cct'],
+                    [
+                        'nombre', 'nivel', 'sostenimiento', 'turno', 'municipio', 'colonia',
+                        'domicilio', 'codigo_postal', 'latitud', 'longitud', 'estatus', 'fuente', 'updated_at',
+                    ]
+                );
+                $stats['inserted_or_updated'] += count($batch);
+            } else {
+                foreach ($batch as $row) {
+                    $this->escuelas->upsertByCct($row);
+                    $stats['inserted_or_updated']++;
+                }
+            }
+            $batch = [];
+        };
+
+        while (($row = fgetcsv($fh, 0, ',', '"', '\\')) !== false) {
             if (count($row) < 3) {
                 continue;
             }
@@ -74,7 +106,6 @@ final class SepImporter
             }
 
             $mun = mb_strtoupper($get('inmueble_c_nom_mun'), 'UTF-8');
-            // Juárez aparece como JUAREZ / JUÁREZ
             $munNorm = str_replace(['Á', 'É', 'Í', 'Ó', 'Ú'], ['A', 'E', 'I', 'O', 'U'], $mun);
             if ($munNorm !== 'JUAREZ' && !str_contains($munNorm, 'JUAREZ')) {
                 $stats['skipped']++;
@@ -101,7 +132,6 @@ final class SepImporter
                 $sost = mb_strtolower($get('sostenimiento_c_subcontrol'), 'UTF-8');
             }
             if ($sost !== '' && !str_contains($sost, 'public') && !str_contains($sost, 'públi') && !str_contains($sost, 'publi')) {
-                // valores típicos: PÚBLICO, FEDERAL, ESTATAL (aún público)
                 $okPublic = str_contains($sost, 'federal')
                     || str_contains($sost, 'estatal')
                     || str_contains($sost, 'autonom')
@@ -113,47 +143,56 @@ final class SepImporter
                 }
             }
 
-            $servicio = mb_strtoupper(
-                $get('tiponivelsub_c_servicion1') ?: $get('sostenimiento_c_servicio'),
-                'UTF-8'
+            // Catálogo nuevo: nivel en servicion1. Catálogo planeación: BÁSICA en n1 y detalle en n2/n3.
+            $nivel = $this->mapNivel(
+                $get('tiponivelsub_c_servicion2')
+                . ' ' . $get('tiponivelsub_c_servicion3')
+                . ' ' . $get('tiponivelsub_c_servicion1')
+                . ' ' . $get('sostenimiento_c_servicio')
             );
-            $nivel = $this->mapNivel($servicio);
             if ($nivel === null) {
                 $stats['skipped']++;
                 $stats['reasons']['nivel']++;
                 continue;
             }
 
-            $lat = $get('latitud');
-            $lng = $get('longitud');
+            $lat = $get('latitud') !== '' ? $get('latitud') : $get('inmueble_latitud');
+            $lng = $get('longitud') !== '' ? $get('longitud') : $get('inmueble_longitud');
             $calle = $get('inmueble_c_vialidad_principal');
             $num = $get('inmueble_n_extnum');
             $domicilio = trim($calle . ($num !== '' ? ' ' . $num : ''));
+            $turno = $get('c_tuno_01') ?: ($get('c_turno_01') ?: ($get('c_turno_1') ?: null));
 
-            $this->escuelas->upsertByCct([
+            $batch[] = [
                 'cct' => $cct,
                 'nombre' => $get('c_nombre') ?: $cct,
                 'nivel' => $nivel,
                 'sostenimiento' => 'público',
-                'turno' => $get('c_tuno_01') ?: null,
+                'turno' => $turno,
                 'municipio' => 'Juárez',
                 'colonia' => $get('inmueble_c_nom_asen') ?: null,
                 'domicilio' => $domicilio !== '' ? $domicilio : null,
                 'codigo_postal' => $get('inmueble_cv_codigo_postal') ?: null,
-                'latitud' => is_numeric($lat) ? $lat : null,
-                'longitud' => is_numeric($lng) ? $lng : null,
+                'latitud' => is_numeric($lat) ? (float) $lat : null,
+                'longitud' => is_numeric($lng) ? (float) $lng : null,
                 'estatus' => $estatus !== '' ? $estatus : 'ACTIVO',
                 'fuente' => 'SEP',
-            ]);
-            $stats['inserted_or_updated']++;
+                'updated_at' => date('c'),
+            ];
+
+            if (count($batch) >= 150) {
+                $flush();
+            }
         }
 
         fclose($fh);
+        $flush();
         return $stats;
     }
 
     private function mapNivel(string $servicio): ?string
     {
+        $servicio = mb_strtoupper($servicio, 'UTF-8');
         foreach (self::NIVELES as $nivel => $needles) {
             foreach ($needles as $n) {
                 if ($servicio !== '' && str_contains($servicio, $n)) {

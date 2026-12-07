@@ -18,8 +18,27 @@ No hace falta `pdo_pgsql` en el hosting. Los repositorios ya soportan ambos driv
 |----------|----------|
 | `index.php` | Padrón + filtros + asignar problemáticas |
 | `mapa.php` | Mapa Leaflet centrado en Cd. Juárez |
-| `configuracion.php` | Fuentes/APIs: URL, credenciales, mapeo, Sync |
-| `api/escuelas.php` | JSON para integraciones |
+| `configuracion.php` | Fuentes/APIs: URL, credenciales, mapeo, Sync (**admin**) |
+| `usuarios.php` | Alta de admins y personal (**admin**) |
+| `login.php` / `logout.php` | Sesión PHP (roles `admin` / `personal`) |
+| `api/escuelas.php` | JSON (requiere sesión) |
+
+Cuenta inicial: `admin@larodadora.local` / `RodadoraAdmin2026!` (cambiar al entrar).
+
+## Deploy en Render
+
+1. Sube el repo a GitHub/GitLab.
+2. En Render: **New → Web Service** (no Static Site).
+3. Conecta el repo; runtime **Docker** (usa el `Dockerfile` de la raíz).
+4. Health check: `/health.php`.
+5. Environment variables (Secret):
+   - `SUPABASE_URL`
+   - `SUPABASE_ANON_KEY`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `DATABASE_URL` (pooler session `:5432`)
+   - `CORS_ORIGINS` = tu URL `https://….onrender.com`
+   - `RENDER=true`
+6. Deploy. Login con la cuenta admin de Supabase (misma BD).
 
 Schemas:
 
@@ -36,8 +55,18 @@ Schemas:
 4. Copiar `app/config/env.example.php` → `app/config/env.php`:
    - `driver` => `supabase`
    - `url` + `service_role_key` (Project Settings → API)
-5. Document root / subcarpeta → `app/public`.
-6. Cargar escuelas: en **Configuración APIs** → Sync de la fuente SEP, **o**:
+   - `database_url` (Database → URI pooler session `:5432`) para migraciones
+5. Dependencias PHP: `cd app && composer install`
+6. Migraciones (SQL ordenados en `app/database/migrations/`):
+   ```bash
+   cd app
+   php bin/migrate.php status
+   php bin/migrate.php              # aplica pendientes
+   php bin/migrate.php make mi_cambio
+   ```
+   ORM ligero: Illuminate Capsule (`Rodadora\Orm::db()` / Eloquent).
+7. Document root / subcarpeta → `app/public`.
+8. Cargar escuelas: en **Configuración APIs** → Sync de la fuente SEP, **o**:
 
 ```bash
 # Si la URL pública da 403: descarga CSV a app/data/ y usa tipo archivo_local

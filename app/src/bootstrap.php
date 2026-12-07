@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+$autoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($autoload)) {
+    require $autoload;
+}
+
 spl_autoload_register(static function (string $class): void {
     $prefix = 'Rodadora\\';
     if (!str_starts_with($class, $prefix)) {

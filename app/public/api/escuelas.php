@@ -4,11 +4,20 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/src/bootstrap.php';
 
+use Rodadora\Auth;
+use Rodadora\Cors;
 use Rodadora\Database;
 use Rodadora\EscuelaRepository;
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
+Cors::apply();
+
+Auth::boot();
+if (!Auth::check()) {
+    http_response_code(401);
+    echo json_encode(['ok' => false, 'error' => 'No autenticado'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 try {
     $repo = EscuelaRepository::make();

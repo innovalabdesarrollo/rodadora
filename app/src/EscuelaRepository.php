@@ -30,8 +30,47 @@ final class EscuelaRepository
             : $this->searchMysql($filters, $limit);
     }
 
+    /**
+     * Búsqueda paginada (rápida vía SQL cuando hay database_url).
+     *
+     * @param array{q?:string,nivel?:string,problematica?:string} $filters
+     * @return array{rows:list<array<string,mixed>>,total:int,page:int,per_page:int,pages:int}
+     */
+    public function searchPage(array $filters = [], int $page = 1, int $perPage = 25): array
+    {
+        $page = max(1, $page);
+        $perPage = max(5, min(100, $perPage));
+
+        try {
+            return $this->searchPageSql($filters, $page, $perPage);
+        } catch (\Throwable) {
+            // fallback REST/MySQL sin romper la UI
+        }
+
+        $all = $this->search($filters, 5000);
+        $total = count($all);
+        $pages = max(1, (int) ceil($total / $perPage));
+        if ($page > $pages) {
+            $page = $pages;
+        }
+        $offset = ($page - 1) * $perPage;
+        return [
+            'rows' => array_slice($all, $offset, $perPage),
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'pages' => $pages,
+        ];
+    }
+
     public function countAll(): int
     {
+        // PDO directo es mucho más rápido que varios round-trips REST
+        try {
+            return (int) Orm::db()->table('escuelas')->count();
+        } catch (\Throwable) {
+            // fallback REST
+        }
         if ($this->supabase) {
             /** @var SupabaseRest $rest */
             $rest = $this->store;
@@ -46,6 +85,22 @@ final class EscuelaRepository
     public function countByNivel(): array
     {
         $out = ['preescolar' => 0, 'primaria' => 0, 'secundaria' => 0];
+        try {
+            $rows = Orm::db()->table('escuelas')
+                ->selectRaw('nivel, count(*) as n')
+                ->groupBy('nivel')
+                ->get();
+            foreach ($rows as $r) {
+                $nivel = (string) $r->nivel;
+                if (isset($out[$nivel])) {
+                    $out[$nivel] = (int) $r->n;
+                }
+            }
+            return $out;
+        } catch (\Throwable) {
+            // fallback abajo
+        }
+
         if ($this->supabase) {
             /** @var SupabaseRest $rest */
             $rest = $this->store;
@@ -142,6 +197,23 @@ final class EscuelaRepository
 
     public function assignProblematica(int $escuelaId, int $problematicaId, string $severidad = 'media', ?string $notas = null): void
     {
+        try {
+            Orm::db()->table('escuela_problematica')->upsert(
+                [[
+                    'escuela_id' => $escuelaId,
+                    'problematica_id' => $problematicaId,
+                    'severidad' => $severidad,
+                    'origen' => 'museo',
+                    'notas' => $notas,
+                ]],
+                ['escuela_id', 'problematica_id'],
+                ['severidad', 'origen', 'notas']
+            );
+            return;
+        } catch (\Throwable) {
+            // fallback abajo
+        }
+
         if ($this->supabase) {
             /** @var SupabaseRest $rest */
             $rest = $this->store;
@@ -168,6 +240,73 @@ final class EscuelaRepository
             'o' => 'museo',
             'n' => $notas,
         ]);
+    }
+
+    /**
+     * @param array{q?:string,nivel?:string,problematica?:string} $filters
+     * @return array{rows:list<array<string,mixed>>,total:int,page:int,per_page:int,pages:int}
+     */
+    private function searchPageSql(array $filters, int $page, int $perPage): array
+    {
+        $where = ['1=1'];
+        $params = [];
+
+        if (!empty($filters['q'])) {
+            $where[] = '(e.nombre ILIKE :q OR e.cct ILIKE :q OR COALESCE(e.colonia, \'\') ILIKE :q)';
+            $params['q'] = '%' . $filters['q'] . '%';
+        }
+        if (!empty($filters['nivel'])) {
+            $where[] = 'e.nivel = :nivel';
+            $params['nivel'] = $filters['nivel'];
+        }
+        if (!empty($filters['problematica'])) {
+            $where[] = 'EXISTS (
+                SELECT 1 FROM escuela_problematica ep
+                INNER JOIN problematicas p ON p.id = ep.problematica_id
+                WHERE ep.escuela_id = e.id AND p.codigo = :prob
+            )';
+            $params['prob'] = $filters['problematica'];
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $total = (int) Orm::db()->selectOne(
+            "SELECT COUNT(*) AS n FROM escuelas e WHERE {$whereSql}",
+            $params
+        )->n;
+
+        $pages = max(1, (int) ceil($total / $perPage));
+        if ($page > $pages) {
+            $page = $pages;
+        }
+        $offset = ($page - 1) * $perPage;
+
+        $rows = Orm::db()->select(
+            "SELECT e.*,
+                (
+                  SELECT string_agg(p.codigo, ',' ORDER BY p.codigo)
+                  FROM escuela_problematica ep
+                  INNER JOIN problematicas p ON p.id = ep.problematica_id
+                  WHERE ep.escuela_id = e.id
+                ) AS problematicas
+             FROM escuelas e
+             WHERE {$whereSql}
+             ORDER BY e.nivel ASC, e.nombre ASC
+             LIMIT {$perPage} OFFSET {$offset}",
+            $params
+        );
+
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = (array) $r;
+        }
+
+        return [
+            'rows' => $out,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'pages' => $pages,
+        ];
     }
 
     /**

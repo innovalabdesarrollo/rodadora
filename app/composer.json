@@ -1,0 +1,16 @@
+{
+    "name": "rodadora/padron",
+    "description": "La Rodadora padron escuelas",
+    "type": "project",
+    "license": "proprietary",
+    "authors": [
+        {
+            "name": "RobertoAguirre",
+            "email": "roberto.aguirre.rodriguez@gmail.com"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "illuminate/database": "^13.45"
+    }
+}

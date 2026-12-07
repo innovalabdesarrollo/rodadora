@@ -18,8 +18,9 @@ return [
         'anon_key' => 'eyJ...',
         // Preferible en servidor (bypass RLS). Nunca en el navegador.
         'service_role_key' => 'eyJ...',
-        // Opcional: conexión directa Postgres (solo si tienes pdo_pgsql)
-        // 'database_url' => 'postgresql://postgres.TU_REF:PASSWORD@aws-0-us-west-1.pooler.supabase.com:5432/postgres',
+        // Obligatorio para migraciones (php bin/migrate.php) y Orm/Capsule.
+        // Settings → Database → Connection string → URI (pooler, modo Session, puerto 5432).
+        'database_url' => 'postgresql://postgres.TU_REF:PASSWORD@aws-1-REGION.pooler.supabase.com:5432/postgres?sslmode=require',
     ],
 
     // Para cuando migren al hosting (mismo modelo de tablas)
@@ -37,5 +38,19 @@ return [
         'municipio' => 'Juárez',
         'entidad' => 'Chihuahua',
         'timezone' => 'America/Ciudad_Juarez',
+        'session_name' => 'rodadora_sess',
+        // Render: pon tu URL https://xxx.onrender.com (o *). Varias: separadas por coma.
+        'cors_origins' => '*',
     ],
 ];
+
+/*
+ * Variables de entorno en Render (el entrypoint genera config/env.php):
+ *   SUPABASE_URL
+ *   SUPABASE_ANON_KEY
+ *   SUPABASE_SERVICE_ROLE_KEY
+ *   DATABASE_URL          (URI pooler session :5432)
+ *   CORS_ORIGINS          (ej. https://rodadora-padron.onrender.com)
+ *   DB_DRIVER=supabase
+ *   APP_TIMEZONE=America/Ciudad_Juarez
+ */

@@ -4,3 +4,4 @@ app/data/*.csv
 app/data/*.zip
 !app/data/.gitkeep
 app/vendor/
+.tools/

@@ -1,0 +1,27 @@
+# Render Blueprint — servicio web PHP (Docker)
+# En el dashboard: New → Web Service (o Blueprint con este archivo)
+services:
+  - type: web
+    name: rodadora-padron
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health.php
+    envVars:
+      - key: RENDER
+        value: "true"
+      - key: DB_DRIVER
+        value: supabase
+      - key: APP_TIMEZONE
+        value: America/Ciudad_Juarez
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false

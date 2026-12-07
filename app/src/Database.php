@@ -38,14 +38,12 @@ final class Database
     public static function pdo(): PDO
     {
         self::boot();
-        if (self::isSupabase()) {
-            throw new RuntimeException(
-                'El driver actual es supabase (PostgREST). Usa Database::rest() o los repositorios. '
-                . 'Para PDO Postgres define database_url y pdo_pgsql; para MariaDB cambia driver a mysql.'
-            );
-        }
         if (!self::$pdo instanceof PDO) {
-            throw new RuntimeException('PDO MySQL no inicializado');
+            // Migraciones / scripts: usar Orm (Illuminate) con database_url
+            if (self::isSupabase()) {
+                return Orm::pdo();
+            }
+            throw new RuntimeException('PDO no inicializado');
         }
         return self::$pdo;
     }

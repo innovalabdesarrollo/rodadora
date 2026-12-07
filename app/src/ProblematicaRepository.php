@@ -22,6 +22,20 @@ final class ProblematicaRepository
     /** @return list<array<string,mixed>> */
     public function allActive(): array
     {
+        // Una sola consulta SQL (evita N+1 por REST)
+        try {
+            $rows = Orm::db()->select(
+                'SELECT p.*,
+                    (SELECT COUNT(*) FROM escuela_problematica ep WHERE ep.problematica_id = p.id) AS escuelas_count
+                 FROM problematicas p
+                 WHERE p.activa = true
+                 ORDER BY p.nombre'
+            );
+            return array_map(static fn ($r) => (array) $r, $rows);
+        } catch (\Throwable) {
+            // fallback REST sin conteos individuales lentos
+        }
+
         if ($this->supabase) {
             /** @var SupabaseRest $rest */
             $rest = $this->store;
@@ -30,10 +44,18 @@ final class ProblematicaRepository
                 'activa' => 'eq.true',
                 'order' => 'nombre.asc',
             ]);
+            // Conteos en lote (1 request) en lugar de 1 por problemática
+            $links = $rest->get('escuela_problematica', [
+                'select' => 'problematica_id',
+                'limit' => 10000,
+            ]);
+            $counts = [];
+            foreach ($links as $link) {
+                $pid = (int) ($link['problematica_id'] ?? 0);
+                $counts[$pid] = ($counts[$pid] ?? 0) + 1;
+            }
             foreach ($rows as &$r) {
-                $r['escuelas_count'] = $rest->count('escuela_problematica', [
-                    'problematica_id' => 'eq.' . (int) $r['id'],
-                ]);
+                $r['escuelas_count'] = $counts[(int) $r['id']] ?? 0;
             }
             unset($r);
             return $rows;

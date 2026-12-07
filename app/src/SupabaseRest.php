@@ -112,9 +112,10 @@ final class SupabaseRest
      */
     public function count(string $table, array $query = []): int
     {
-        $url = rtrim($this->baseUrl, '/') . '/rest/v1/' . ltrim($table, '/');
-        $query = array_merge(['select' => 'id'], $query);
-        $url .= '?' . http_build_query($query);
+        // Usar "*" (no asumir columna "id": p.ej. escuela_problematica es PK compuesta)
+        $query = array_merge(['select' => '*'], $query);
+        $url = rtrim($this->baseUrl, '/') . '/rest/v1/' . ltrim($table, '/')
+            . '?' . http_build_query($query);
 
         $ch = curl_init($url);
         if ($ch === false) {
@@ -123,20 +124,50 @@ final class SupabaseRest
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HEADER => true,
-            CURLOPT_NOBODY => true,
+            CURLOPT_NOBODY => false,
+            CURLOPT_CUSTOMREQUEST => 'HEAD',
             CURLOPT_HTTPHEADER => [
                 'apikey: ' . $this->serviceKey,
                 'Authorization: Bearer ' . $this->serviceKey,
                 'Prefer: count=exact',
                 'Range: 0-0',
             ],
-            CURLOPT_TIMEOUT => 60,
+            CURLOPT_TIMEOUT => 30,
         ]);
         $raw = curl_exec($ch);
         curl_close($ch);
-        if (is_string($raw) && preg_match('/content-range:\s*\d+-\d+\/(\d+|\*)/i', $raw, $m)) {
+        if (is_string($raw) && preg_match('/content-range:\s*(?:\d+-\d+|\*)\/(\d+|\*)/i', $raw, $m)) {
             return $m[1] === '*' ? 0 : (int) $m[1];
         }
-        return count($this->get($table, array_merge($query, ['select' => 'id'])));
+        return $this->countViaGet($table, $query);
+    }
+
+    /** @param array<string, string|int|bool> $query */
+    private function countViaGet(string $table, array $query): int
+    {
+        $url = rtrim($this->baseUrl, '/') . '/rest/v1/' . ltrim($table, '/')
+            . '?' . http_build_query(array_merge($query, ['select' => '*', 'limit' => 1]));
+        $ch = curl_init($url);
+        if ($ch === false) {
+            return 0;
+        }
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_HTTPHEADER => [
+                'apikey: ' . $this->serviceKey,
+                'Authorization: Bearer ' . $this->serviceKey,
+                'Prefer: count=exact',
+                'Range: 0-0',
+            ],
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        $raw = curl_exec($ch);
+        curl_close($ch);
+        if (is_string($raw) && preg_match('/content-range:\s*(?:\d+-\d+|\*)\/(\d+|\*)/i', $raw, $m)) {
+            return $m[1] === '*' ? 0 : (int) $m[1];
+        }
+        return 0;
     }
 }
+

@@ -1,0 +1,11 @@
+.git
+.tools
+**/.DS_Store
+**/node_modules
+app/vendor
+app/config/env.php
+app/data/*.csv
+app/data/*.zip
+agent-transcripts
+*.md
+!README.md
